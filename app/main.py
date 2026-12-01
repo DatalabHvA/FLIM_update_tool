@@ -214,8 +214,12 @@ def cancel_job(job_id: str):
 @app.get("/api/jobs/{job_id}/files/{key}")
 def download(job_id: str, key: str):
     job = registry.get(job_id)
-    if job is None or key not in job.outputs:
-        raise HTTPException(404, "Bestand niet gevonden.")
+    if job is None:
+        raise HTTPException(404, "Deze run bestaat niet meer. De server is waarschijnlijk herstart "
+                                 "sinds de run (bv. na een nieuwe versie of na slapen); bestanden "
+                                 "worden alleen in het geheugen bewaard. Start de update opnieuw.")
+    if key not in job.outputs:
+        raise HTTPException(404, "Bestand niet gevonden in deze run.")
     out = job.outputs[key]
     return Response(
         out["data"],

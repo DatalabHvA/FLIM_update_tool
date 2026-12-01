@@ -62,7 +62,9 @@
       <li><b>Download de bestanden</b> zodra de run klaar is. Controleer de melding bovenaan het resultaat en
         <code>rapport.xlsx</code> op mislukte codes.</li>
     </ol>
-    <p class="note">De bestanden blijven alleen bewaard tot de server herstart. Download ze daarom direct. Er kan
+    <p class="note">De server bewaart de bestanden alleen tot hij herstart (nieuwe versie, of na een tijd niets
+      doen). Zodra de run klaar is, haalt je browser ze daarom meteen binnen: zolang je de pagina open laat, blijven
+      de downloadknoppen werken. Sluit of ververs je de pagina, dan zijn ze weg. Er kan
       maar één update tegelijk lopen; start iemand anders er al een, dan krijg je een melding.</p>
   </section>
 
@@ -252,8 +254,9 @@
       <dd>De dagelijkse limiet van de API-sleutel is bereikt of de dienst is tijdelijk niet beschikbaar. Probeer het later opnieuw.</dd>
       <dt>"Er loopt al een update"</dt>
       <dd>Er kan maar één run tegelijk. Wacht tot die klaar is; open de hoofdpagina om de lopende run te volgen.</dd>
-      <dt>Mijn resultaat is weg</dt>
-      <dd>Na een herstart of nieuwe deploy van de server zijn eerdere runs weg. Start de update opnieuw.</dd>
+      <dt>Mijn resultaat is weg / "Deze run bestaat niet meer"</dt>
+      <dd>De server is herstart sinds de run (nieuwe versie, of na een tijd niets doen) en de pagina was niet meer
+        open of is ververst. Start de update opnieuw en download de bestanden voordat je de pagina sluit.</dd>
     </dl>
   </section>
 

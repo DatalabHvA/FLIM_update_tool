@@ -186,8 +186,26 @@ function renderResults(s) {
   $("#result-banner").innerHTML = banner;
   const outs = Object.entries(s.outputs);
   $("#downloads").innerHTML = outs.length ? outs.map(([k, o]) =>
-    `<a class="dl" href="/api/jobs/${s.id}/files/${k}"><b>⬇ ${esc(o.filename)}</b><span class="muted">${esc(o.summary)}</span></a>`).join("")
+    `<a class="dl" data-key="${esc(k)}" href="/api/jobs/${s.id}/files/${k}" download="${esc(o.filename)}"><b>⬇ ${esc(o.filename)}</b><span class="muted">${esc(o.summary)}</span></a>`).join("")
     : `<span class="muted">Er zijn geen bestanden gemaakt.</span>`;
+  keepFiles(s.id);
+}
+
+// The server keeps finished files in memory only, so a restart (new deploy, Railway sleeping)
+// loses them. Fetch them into the browser right away; the buttons then keep working.
+async function keepFiles(id) {
+  for (const a of document.querySelectorAll("#downloads a.dl")) {
+    try {
+      const r = await fetch(a.getAttribute("href"));
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "HTTP " + r.status);
+      if (id !== jobId) return;                       // a newer run has started meanwhile
+      a.href = URL.createObjectURL(await r.blob());
+    } catch (err) {
+      a.classList.add("dl-gone");
+      a.removeAttribute("href");
+      a.querySelector(".muted").textContent = "Niet meer beschikbaar: " + err.message;
+    }
+  }
 }
 $("#again").addEventListener("click", () => {
   hide("#step-results"); hide("#step-progress");

@@ -101,6 +101,9 @@ details#log-box { margin-top: 12px; } details#log-box summary { cursor: pointer;
 .dl:hover { border-color: var(--accent); background: var(--accent-soft); }
 .dl b { color: var(--accent); display: block; }
 .dl .partial { color: var(--warn); font-size: 13px; }
+.dl.dl-gone { opacity: .7; cursor: default; }
+.dl.dl-gone b { color: var(--muted, #666); }
+.dl.dl-gone .muted { color: var(--err); }
 
 /* header navigation + manual page */
 .header-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
