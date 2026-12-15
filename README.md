@@ -39,6 +39,10 @@ At the start of each run the tool lists these variables with all their codes, th
   `GP19--052010000`. The output keeps the code as written in the input.
 - A code that is in no list fails at once, with similar codes in the message.
 - If the lists cannot be read, the variable is chosen by the number of digits after `GP19`.
+
+Products that are not in that table need another monthly table in the `Tabel` column. Tables without GP19 codes
+work too: the tool finds the table's own product variable and accepts the code or the German name. Codes that are
+words (e.g. `Rohholz`) and have no `Tabel` are looked up in **61231-0002** (roundwood from the state forests).
 A different table per code can be set in the `Tabel` column, for example the older 61241-0006.
 
 ## CBS: market prices in the Netherlands (recommended)

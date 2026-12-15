@@ -155,7 +155,11 @@
       <li><b>Streepjes</b>: Destatis schrijft sommige codes met <code>--</code> (bv. <code>GP19--052010000</code>).
         Je mag zowel <code>-</code> als <code>--</code> gebruiken; de tool vindt de schrijfwijze van Destatis.</li>
       <li>Een code die niet bij Destatis bestaat, mislukt meteen. De melding noemt codes die er wel op lijken.</li>
-      <li><b>Tabel</b> (optioneel): standaard 61241-0004.</li>
+      <li><b>Tabel</b> (optioneel): standaard 61241-0004. Staat een materiaal daar niet in, vul dan hier een andere
+        maandtabel van Destatis in.</li>
+      <li><b>Hout</b>: ruw hout staat in tabel 61231-0002, met woorden als code, bv. <code>Rohholz</code> of
+        <code>STAMMHOLZFICHTE</code>. Is de code een woord en is
+        <i>Tabel</i> leeg, dan zoekt de tool vanzelf in 61231-0002. Je mag de code of de Duitse naam invullen.</li>
     </ul>
   </section>
 
@@ -169,7 +173,7 @@
       <tr><td>Rapporteur</td><td>Het importerende land als getal; 528 = Nederland.</td><td>528</td></tr>
       <tr><td>Startmaand</td><td>Eerste maand van de prijsreeksen én de <b>basismaand</b>: alle reeksen zijn daar 1.</td><td>2015-01</td></tr>
       <tr><td>Eindmaand</td><td>Laatste maand. Leeg = alles wat beschikbaar is.</td><td>leeg</td></tr>
-      <tr><td>Destatis-tabel</td><td>Tabel voor Destatis-rijen zonder eigen <i>Tabel</i>.</td><td>61241-0004</td></tr>
+      <tr><td>Destatis-tabel</td><td>Tabel voor GP19-codes zonder eigen <i>Tabel</i>.</td><td>61241-0004</td></tr>
       <tr><td>Eurostat-land</td><td>Land voor Eurostat-rijen zonder eigen <i>Land</i>.</td><td>EU27_2020</td></tr>
     </table>
   </section>

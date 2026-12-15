@@ -48,6 +48,7 @@ with --save-raw once and check the output before relying on it.
 """
 from __future__ import annotations
 
+import difflib
 import argparse
 import io
 import json
@@ -421,8 +422,9 @@ def _statistic_gp_variables(table: str, language: str, headers: dict, base_url: 
 
 
 def _variable_values(variable: str, language: str, headers: dict, base_url: str) -> list:
-    """All value codes of a GENESIS variable (catalogue/values2variable); [] if not readable."""
-    key = (base_url, variable)
+    """[(code, label)] of all values of a GENESIS variable (catalogue/values2variable);
+    [] if not readable."""
+    key = (base_url, variable, language)
     if key not in _VALUES_CACHE:
         codes = []
         try:
@@ -430,7 +432,7 @@ def _variable_values(variable: str, language: str, headers: dict, base_url: str)
                 "catalogue/values2variable",
                 {"name": variable, "selection": "*", "area": "all", "pagelength": "2500",
                  "language": language}, headers, base_url)) or {}
-            codes = [str(x["Code"]) for x in obj.get("List") or []
+            codes = [(str(x["Code"]), str(x.get("Content", ""))) for x in obj.get("List") or []
                      if isinstance(x, dict) and x.get("Code")]
             if len(codes) >= 2500:
                 logger.warning("Variable %s has 2500+ values; the list may be cut off.", variable)
@@ -450,6 +452,47 @@ def _level_of(name: str, description: str) -> Optional[int]:
     return int(match.group(1)) if match else None
 
 
+def _pick_in_other_table(table: str, meta: dict, language: str, headers: dict, base_url: str):
+    """Code lookup for a table without GP19 codes, e.g. 61231-0002 (roundwood, variable PROHE1
+    with codes like ROHHOLZ). Returns a function code -> (variable, code as in Destatis); the
+    input may be the code or its German name, in any case and with or without spaces."""
+    statistic = table.split("-")[0]
+    obj = _try_json(_post_destatis(
+        "catalogue/variables2statistic",
+        {"name": statistic, "selection": "*", "area": "all", "pagelength": "100",
+         "language": language}, headers, base_url)) or {}
+    # "Subject"/"sachlich" = what is measured; the others are time, region and measure
+    variables = [str(x.get("Code")) for x in obj.get("List") or []
+                 if isinstance(x, dict)
+                 and str(x.get("Type", "")).lower().startswith(("subject", "sachlich"))
+                 and find_in_metadata(meta, "^%s$" % re.escape(str(x.get("Code"))))]
+    # always the German names: those are what GENESIS users copy
+    values = [(var, code, label) for var in variables
+              for code, label in _variable_values(var, "de", headers, base_url)]
+    if not values:
+        raise DestatisError("Could not find a variable with product codes in table %s. Pass "
+                            "classifying_variable= explicitly." % table)
+    logger.info("Table %s: %d codes in variables %s", table, len(values), ", ".join(variables))
+
+    def pick(code):
+        wanted = _loose(code)
+        hits = ([v for v in values if _loose(v[1]) == wanted]
+                or [v for v in values if _loose(v[2]) == wanted])
+        if len(hits) == 1:
+            return hits[0][0], hits[0][1]
+        if hits:
+            raise DestatisError("%s matches several codes in Destatis table %s (%s); use the code "
+                                "instead of the name." % (code, table, ", ".join(
+                                    "%s in %s" % (c, var) for var, c, _ in hits)))
+        names = {_loose(text): v for v in values for text in (v[2], v[1])}
+        near = difflib.get_close_matches(wanted, names, n=5, cutoff=0.5)
+        hint = ", ".join(dict.fromkeys("%s (%s)" % names[k][1:] for k in near))
+        raise DestatisError("Code %s does not exist in Destatis table %s (not a value of %s).%s"
+                            % (code, table, ", ".join(variables),
+                               " Similar codes: %s." % hint if hint else ""))
+    return pick
+
+
 def _resolve_classifying_variable(table: str, requested: Optional[str], language: str,
                                   headers: dict, base_url: str):
     """Return a function code -> (GENESIS variable, code as Destatis writes it).
@@ -461,6 +504,7 @@ def _resolve_classifying_variable(table: str, requested: Optional[str], language
     that is in no list fails with a clear message, before any data is requested. If the
     lists cannot be read, the variable is chosen by the code's number of digits
     (_GP_LEVELS_FALLBACK). Everything is cached for the life of the process.
+    Tables without a GP19 variable are handled by _pick_in_other_table.
     """
     meta = _META_CACHE.get((base_url, table))
     if meta is None:
@@ -485,14 +529,13 @@ def _resolve_classifying_variable(table: str, requested: Optional[str], language
                        requested, table)
         return lambda code: (requested, code)
     if not defaults:
-        raise DestatisError("No GP19<letters><number> variable found in the metadata of table %s. "
-                            "Pass classifying_variable= explicitly." % table)
+        return _pick_in_other_table(table, meta, language, headers, base_url)
 
     described = dict(_statistic_gp_variables(table, language, headers, base_url))
     variables = list(defaults) + sorted(v for v in described if v not in defaults)
     exact, loose = {}, {}
     for var in variables:
-        for value in _variable_values(var, language, headers, base_url):
+        for value, _ in _variable_values(var, language, headers, base_url):
             exact.setdefault(value.upper(), (var, value))
             hits = loose.setdefault(_loose(value), [])
             if (var, value) not in hits:
@@ -668,6 +711,10 @@ def parse_destatis_ffcsv(text: str, *, code: str, classifying_variable: str,
             mask = pd.Series(False, index=df.index)
             for col in key_cols:
                 mask |= df[col].str.lower().str.contains(needle, regex=False)
+            if not mask.any() and value_variable == DESTATIS_DEFAULT_MEASURE:
+                # another statistic has its own measure (61231: PRE049); more than one
+                # remaining measure is still refused below
+                mask[:] = True
             if not mask.any():
                 raise DestatisError(
                     "value_variable=%r matches none of the measures in the answer: %s. Pass part "

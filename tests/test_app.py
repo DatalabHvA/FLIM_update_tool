@@ -302,6 +302,66 @@ def test_destatis_levels_by_digits_without_catalogue(monkeypatch):
         "GP19-237011": "GP19M6", "GP19-233110002": "GP19N1", "GP19-2312121001": "GP19N1"}
 
 
+def _wood_post(path, params, headers, base_url):
+    """Catalogue answers for statistic 61231 (roundwood), as returned by GENESIS."""
+    if path == "catalogue/variables2statistic":
+        return json.dumps({"List": [{"Code": "DINSG", "Type": "spatial, total"},
+                                    {"Code": "MONAT", "Type": "Time"},
+                                    {"Code": "PRE049", "Type": "Value"},
+                                    {"Code": "PROHE1", "Type": "Subject"}]})
+    assert (path, params["name"], params["language"]) == (
+        "catalogue/values2variable", "PROHE1", "de")
+    return json.dumps({"List": [{"Code": "ROHHOLZ", "Content": "Rohholz"},
+                                {"Code": "BUCHEBCL3", "Content": "Buche B/C L 3"}]})
+
+
+def test_destatis_table_without_gp_codes(monkeypatch):
+    """Table 61231-0002: code or German name, own variable (PROHE1) and measure (PRE049)."""
+    monkeypatch.setenv("DESTATIS_TOKEN", "t")
+    for cache in (fetch_prices._META_CACHE, fetch_prices._STAT_VARS_CACHE,
+                  fetch_prices._VALUES_CACHE):
+        cache.clear()
+    meta = {"Structure": {"Head": {"Code": "DINSG"}, "Columns": [{"Code": "PROHE1"}],
+                          "Rows": [{"Code": "MONAT"}]}}
+    monkeypatch.setattr(fetch_prices, "_fetch_metadata", lambda *a, **k: meta)
+    monkeypatch.setattr(fetch_prices, "_post_destatis", _wood_post)
+    sent = []
+
+    def fake_download(code, *, classifying_variable, **k):
+        sent.append((classifying_variable, code))
+        head = ("time;1_variable_code;1_variable_attribute_code;2_variable_code;"
+                "2_variable_attribute_code;value;value_unit;value_variable_code;"
+                "value_variable_label")
+        row = "6123%d;" % 1
+        return "\n".join(["statistics_code;" + head] + [
+            row + "2015;MONAT;MONAT%02d;PROHE1;%s;%s;2015=100;PRE049;Index" % (m, code, v)
+            for m, v in ((1, "102.5"), (2, "102.9"))])
+
+    monkeypatch.setattr(fetch_prices, "_download_destatis_ffcsv", fake_download)
+    df = fetch_prices.get_destatis_prices(["Rohholz", "Buche B/C L 3", "Rohhols"],
+                                          table="61231-0002", log=lambda m: None)
+    assert sent == [("PROHE1", "ROHHOLZ"), ("PROHE1", "BUCHEBCL3")]
+    assert list(df["Rohholz"]) == [102.5, 102.9]
+    assert list(df.attrs["failed"]) == ["Rohhols"]
+    assert "ROHHOLZ (Rohholz)" in df.attrs["failed"]["Rohhols"]
+    fetch_prices._VALUES_CACHE.clear()
+
+
+def test_word_codes_go_to_the_wood_table():
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Destatis"
+    for r in (["ID", "Materiaal", "Code", "Tabel"], [1, "Hout", "Rohholz", None],
+              [2, "Steen", "GP19-237", None], [3, "Anders", "Iets", "61281-0002"]):
+        ws.append(r)
+    buf = io.BytesIO()
+    wb.save(buf)
+    out = parse_workbook(buf.getvalue())
+    assert [(r.code, r.table) for r in out.rows] == [
+        ("Rohholz", "61231-0002"), ("GP19-237", None), ("Iets", "61281-0002")]
+    assert not out.warnings and not out.errors
+
+
 def test_gp_digits():
     assert fetch_prices.gp_digits("GP19-0811") == 4
     assert fetch_prices.gp_digits("gp19-233110002") == 9

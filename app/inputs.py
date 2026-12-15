@@ -29,6 +29,9 @@ CBS_MARKETS = ("verbruik", "invoer", "binnenland", "buitenland", "afzet")
 # Digits after "GP19" (dashes ignored) of the codes in Destatis table 61241-0004: levels 2-6
 # plus "selected 9-digit codes", which also holds 8- and 10-digit codes (some with "--")
 DESTATIS_DIGIT_LEVELS = (2, 3, 4, 5, 6, 7, 8, 9, 10)
+# Codes that are words (e.g. Rohholz) are not in that table; without a "Tabel" they are
+# looked up in the roundwood table
+DESTATIS_WOOD_TABLE = "61231-0002"
 PLATFORM_LABELS = {"comtrade": "UN Comtrade", "cbs": "CBS", "destatis": "Destatis",
                    "fred": "FRED", "eurostat": "Eurostat"}
 
@@ -104,7 +107,14 @@ def _header_map(header_cells) -> dict:
     return found
 
 
+def _is_word_code(raw) -> bool:
+    """Destatis code that is a word (ROHHOLZ) instead of GP19-<digits>."""
+    return raw[:1].isalpha() and not raw.upper().startswith("GP")
+
+
 def _normalise_code(platform, raw, cell_value, where, warnings):
+    if platform == "destatis" and _is_word_code(raw):
+        return raw                                # may be a name with spaces; matched later
     code = raw.replace(" ", "")
     if platform == "comtrade":
         if not code.isdigit():
@@ -204,10 +214,13 @@ def parse_workbook(data: bytes) -> ParsedInput:
                                     "gebruikt." % (where, code_raw))
                 name = code_raw
             code = _normalise_code(platform, code_raw, get(row, "code"), where, out.warnings)
+            table = clean(get(row, "table")) or None
+            if platform == "destatis" and not table and _is_word_code(code):
+                table = DESTATIS_WOOD_TABLE
             out.rows.append(Row(
                 platform=platform, code=code, name=name,
                 id=clean(get(row, "id")) or None,
-                table=clean(get(row, "table")) or None,
+                table=table,
                 geo=clean(get(row, "geo")).upper() or None,
                 market=_market(platform, clean(get(row, "market")), where, out.warnings),
                 description=clean(get(row, "description")) or None,
