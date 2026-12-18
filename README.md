@@ -5,7 +5,7 @@ price indices (CBS, Destatis GENESIS-Online, FRED, Eurostat). From them it build
 
 | Output | Source | Layout |
 |---|---|---|
-| `material_market_share.xlsx` | Comtrade (NL imports per partner country) | `Materiaal2`, `partnerISO`, `market_share` (sums to 1 per material) |
+| `material_market_share.xlsx` | Comtrade (NL imports per partner country) | `ISO`, `market_share`, `material` (shares sum to 1 per material) |
 | `prijzen.xlsx` | CBS + Destatis + FRED + Eurostat (monthly indices) | Sheet `Datasheet`: row 1 = FLIM ID, row 2 = material, column A = month, values relative to the start month (= 1). Also has the sheets `Ruwe indices` and `Bronnen`. |
 | `rapport.xlsx` | — | Status per code, the settings used and the full log |
 

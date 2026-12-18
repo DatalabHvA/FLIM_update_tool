@@ -18,25 +18,26 @@ def market_shares(imports: pd.DataFrame, code_to_names: dict) -> pd.DataFrame:
     imports: columns code, partnerISO, primaryValue (from comtrade_imports.get_imports).
     code_to_names: {code: [material name, ...]}. Codes with the same material name are
     summed before the share is taken, so the shares of one material add up to 1.
-    Returns the layout of material_market_share.xlsx: Materiaal2, partnerISO, market_share.
+    Returns the columns the FLIM tool reads from material_market_share.xlsx: ISO,
+    market_share, material.
     """
-    columns = ["Materiaal2", "partnerISO", "market_share"]
+    columns = ["ISO", "market_share", "material"]
     if imports is None or imports.empty:
         return pd.DataFrame(columns=columns)
     parts = []
     for code, names in code_to_names.items():
         sub = imports[imports["code"] == code]
         for name in names:
-            parts.append(sub.assign(Materiaal2=name))
+            parts.append(sub.assign(material=name))
     if not parts:
         return pd.DataFrame(columns=columns)
-    df = pd.concat(parts, ignore_index=True)
-    df = df.groupby(["Materiaal2", "partnerISO"], as_index=False, sort=False)["primaryValue"].sum()
+    df = pd.concat(parts, ignore_index=True).rename(columns={"partnerISO": "ISO"})
+    df = df.groupby(["material", "ISO"], as_index=False, sort=False)["primaryValue"].sum()
     df = df[df["primaryValue"] > 0]
-    totals = df.groupby("Materiaal2")["primaryValue"].transform("sum")
+    totals = df.groupby("material")["primaryValue"].transform("sum")
     df["market_share"] = df["primaryValue"] / totals
     order = list(dict.fromkeys(n for names in code_to_names.values() for n in names))
-    df["_order"] = df["Materiaal2"].map({n: i for i, n in enumerate(order)})
+    df["_order"] = df["material"].map({n: i for i, n in enumerate(order)})
     df = df.sort_values(["_order", "market_share"], ascending=[True, False])
     return df[columns].reset_index(drop=True)
 

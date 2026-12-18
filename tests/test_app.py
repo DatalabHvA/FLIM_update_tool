@@ -134,10 +134,10 @@ def test_full_run(client):
     # market share: Hout = 4407 + 4412 summed -> DEU 0.75, BEL 0.25
     ms = pd.read_excel(io.BytesIO(client.get(
         "/api/jobs/%s/files/market_share" % snap["id"]).content), index_col=0)
-    assert list(ms.columns) == ["Materiaal2", "partnerISO", "market_share"]
-    hout = ms[ms["Materiaal2"] == "Hout"].set_index("partnerISO")["market_share"]
+    assert list(ms.columns) == ["ISO", "market_share", "material"]
+    hout = ms[ms["material"] == "Hout"].set_index("ISO")["market_share"]
     assert hout["DEU"] == pytest.approx(0.75) and hout["BEL"] == pytest.approx(0.25)
-    assert set(ms["Materiaal2"]) == {"Hout"}
+    assert set(ms["material"]) == {"Hout"}
 
     # prices: row 1 ids, row 2 names, normalised to 2015-01
     wb = openpyxl.load_workbook(io.BytesIO(client.get(

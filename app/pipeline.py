@@ -376,7 +376,7 @@ def _build_outputs(job: Job, imports, price_cols: dict):
                 if it["name"] not in code_to_names[it["code"]]:
                     code_to_names[it["code"]].append(it["name"])
         shares = outputs.market_shares(imports, code_to_names)
-        materials = shares["Materiaal2"].nunique() if not shares.empty else 0
+        materials = shares["material"].nunique() if not shares.empty else 0
         expected = len({it["name"] for it in job._items("comtrade")})
         if materials:
             job.outputs["market_share"] = {
