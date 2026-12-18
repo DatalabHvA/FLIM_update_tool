@@ -106,6 +106,7 @@ CodeList = Union[str, Iterable[str]]
 
 class DestatisError(RuntimeError):
     """Problem while requesting or parsing data from GENESIS-Online."""
+    genesis_code = None                           # status code in the answer, if any
 
 
 class FredError(RuntimeError):
@@ -284,7 +285,41 @@ def _base_url(base_url: Optional[str]) -> str:
     return (base_url or os.environ.get("DESTATIS_BASE_URL") or DESTATIS_BASE_URL).rstrip("/")
 
 
+# GENESIS status codes that went away by themselves when the same request was repeated:
+# 6 = more than 3 parallel requests for this account, 7000 = "kein Datenquader gefunden"
+# (seen for GP19--162112002, which had data in the same table shortly after).
+_DESTATIS_TEMPORARY = {
+    6: "too many requests at the same time for this Destatis account (maximum 3)",
+    7000: "Destatis could temporarily not find the data behind this table"}
+_DESTATIS_RETRY_WAITS = (5, 15)                  # seconds before the 2nd and 3rd attempt
+
+
 def _post_destatis(path: str, params: dict, headers: dict, base_url: str) -> str:
+    """_post_destatis_once, repeated for the temporary errors in _DESTATIS_TEMPORARY."""
+    for wait in _DESTATIS_RETRY_WAITS + (None,):
+        error = None
+        try:
+            text = _post_destatis_once(path, params, headers, base_url)
+            # only status answers are JSON with a short text; data answers are CSV
+            obj = _try_json(text) if text.lstrip()[:1] == "{" else None
+            code = ((obj or {}).get("Status") or {}) if obj else {}
+            code = code.get("Code") if isinstance(code, dict) else None
+        except DestatisError as exc:
+            error, code = exc, exc.genesis_code
+        if code not in _DESTATIS_TEMPORARY:
+            if error:
+                raise error
+            return text
+        if wait is None:
+            raise DestatisError("Temporary problem at Destatis, also after %d attempts: %s (code "
+                                "%s). Try again later." % (len(_DESTATIS_RETRY_WAITS) + 1,
+                                                           _DESTATIS_TEMPORARY[code], code))
+        logger.warning("Destatis %s: %s (code %s); trying again in %d s", path,
+                       _DESTATIS_TEMPORARY[code], code, wait)
+        time.sleep(wait)
+
+
+def _post_destatis_once(path: str, params: dict, headers: dict, base_url: str) -> str:
     """POST to a GENESIS method (e.g. 'data/tablefile') and return the decoded answer text."""
     secrets = tuple(headers.values())
     resp = _request("POST", base_url.rstrip("/") + "/" + path, headers=headers, data=params,
@@ -295,8 +330,10 @@ def _post_destatis(path: str, params: dict, headers: dict, base_url: str) -> str
             content = archive.read(archive.namelist()[0])
     text = content.decode("utf-8-sig", errors="replace")
     if resp.status_code >= 400:
-        raise DestatisError(_redact("HTTP %d from %s: %s" % (resp.status_code, path, text[:500]),
-                                    *secrets))
+        error = DestatisError(_redact("HTTP %d from %s: %s" % (resp.status_code, path,
+                                                               text[:500]), *secrets))
+        error.genesis_code = (_try_json(text) or {}).get("Code")
+        raise error
     return text
 
 

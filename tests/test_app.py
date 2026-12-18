@@ -362,6 +362,33 @@ def test_word_codes_go_to_the_wood_table():
     assert not out.warnings and not out.errors
 
 
+def test_destatis_temporary_errors_are_retried(monkeypatch):
+    class Resp:
+        def __init__(self, status, text):
+            self.status_code, self.content = status, text.encode()
+
+    nodata = Resp(200, json.dumps({"Status": {"Code": 7000, "Content": "kein Datenquader"}}))
+    busy = Resp(404, json.dumps({"Code": 6, "Content": "parallele Requests"}))
+    other = Resp(200, json.dumps({"Status": {"Code": 98, "Content": "too big"}}))
+    denied = Resp(401, json.dumps({"Code": 15, "Content": "not allowed"}))
+    waits = []
+    monkeypatch.setattr(fetch_prices.time, "sleep", waits.append)
+
+    def ask(*answers):
+        left = list(answers)
+        waits.clear()
+        monkeypatch.setattr(fetch_prices, "_request", lambda *a, **k: left.pop(0))
+        return fetch_prices._post_destatis("data/tablefile", {}, {}, "http://x")
+
+    assert ask(nodata, busy, Resp(200, "time;value")) == "time;value" and waits == [5, 15]
+    with pytest.raises(fetch_prices.DestatisError, match="Temporary problem.*7000"):
+        ask(nodata, nodata, nodata)
+    assert "too big" in ask(other) and not waits            # not temporary: no retry
+    with pytest.raises(fetch_prices.DestatisError, match="HTTP 401"):
+        ask(denied)
+    assert not waits
+
+
 def test_gp_digits():
     assert fetch_prices.gp_digits("GP19-0811") == 4
     assert fetch_prices.gp_digits("gp19-233110002") == 9
