@@ -1,4 +1,5 @@
 """End-to-end tests with the API calls replaced by fakes (no network, no keys needed)."""
+import datetime as dt
 import io
 import json
 import time
@@ -410,6 +411,13 @@ def test_spaces_around_cells_are_removed(pad):
     by = {r.platform: r for r in out.rows}
     assert (by["cbs"].market, by["destatis"].table, by["eurostat"].geo) == (
         "invoer", "61231-0002", "NL")
+
+
+def test_default_comtrade_year():
+    from app.main import default_comtrade_year as year
+    assert year(dt.date(2026, 12, 18)) == "2025"
+    assert year(dt.date(2027, 3, 31)) == "2025"
+    assert year(dt.date(2027, 4, 1)) == "2026"
 
 
 def test_gp_digits():

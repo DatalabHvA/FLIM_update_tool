@@ -92,7 +92,7 @@ def config():
                             "hint": credential_hint(p)} for p in PLATFORMS},
         "auth_enabled": bool(os.environ.get("APP_PASSWORD")),
         "defaults": {
-            "comtrade_period": str(today.year - 2),
+            "comtrade_period": default_comtrade_year(today),
             "comtrade_reporter": "528",
             "prices_start": "2015-01",
             "prices_end": "",
@@ -125,10 +125,16 @@ async def upload_input(file: UploadFile = File(...)):
 
 
 # ------------------------------------------------------------------ jobs
+def default_comtrade_year(today: dt.date) -> str:
+    """Last calendar year from April on, before that the year before: the Dutch figures
+    for a full year appear in the course of March (2024: 10 March, 2025: 26 March)."""
+    return str(today.year - (1 if today.month >= 4 else 2))
+
+
 class JobRequest(BaseModel):
     input_id: str
     platforms: list[str] = Field(default_factory=lambda: list(PLATFORMS))
-    comtrade_period: str = "2024"
+    comtrade_period: str = Field(default_factory=lambda: default_comtrade_year(dt.date.today()))
     comtrade_reporter: str = "528"
     prices_start: str = "2015-01"
     prices_end: str = ""
@@ -139,7 +145,7 @@ class JobRequest(BaseModel):
 def _check_settings(req: JobRequest):
     problems = []
     if not re.fullmatch(r"\d{4}", req.comtrade_period.strip()):
-        problems.append("Comtrade-jaar moet vier cijfers zijn, bv. 2024.")
+        problems.append("Comtrade-jaar moet vier cijfers zijn, bv. 2025.")
     if not re.fullmatch(r"\d{1,3}", req.comtrade_reporter.strip()):
         problems.append("Rapporteur moet een landcode in cijfers zijn (528 = Nederland).")
     for label, value in (("Startmaand", req.prices_start), ("Eindmaand", req.prices_end)):
