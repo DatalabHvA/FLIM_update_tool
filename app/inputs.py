@@ -78,13 +78,19 @@ class ParsedInput:
         }
 
 
+# Characters without any width that come along when copying from web pages (zero-width
+# space/joiners, text direction marks, word joiner, byte order mark, soft hyphen)
+_INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u00ad]")
+
+
 def clean(value) -> str:
-    """Cell value -> trimmed text; non-breaking spaces become normal spaces."""
+    """Cell value -> text without invisible characters and without spaces, tabs or line
+    breaks at the start and end; those inside the text become one normal space."""
     if value is None:
         return ""
     if isinstance(value, float) and value.is_integer():
         value = int(value)
-    text = str(value).replace("\xa0", " ")
+    text = _INVISIBLE.sub("", str(value))
     return re.sub(r"\s+", " ", text).strip()
 
 

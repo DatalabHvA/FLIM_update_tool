@@ -389,6 +389,29 @@ def test_destatis_temporary_errors_are_retried(monkeypatch):
     assert not waits
 
 
+@pytest.mark.parametrize("pad", [" ", "\xa0", "\n", "\t", "\u200b", "\u200e", "\u2060", "\ufeff"])
+def test_spaces_around_cells_are_removed(pad):
+    """Spaces and invisible characters around headers, codes and other cells do not matter."""
+    cells = {"Comtrade": ("4407", "Omschrijving", "x"), "CBS": ("0811", "Prijs", "invoer"),
+             "Destatis": ("Eiche Stammholz", "Tabel", "61231-0002"),
+             "FRED": ("WPU083", "Thema", "x"), "Eurostat": ("C24", "Land", "NL")}
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for sheet, (code, head, value) in cells.items():
+        ws = wb.create_sheet(sheet)
+        for row in (["ID", "Materiaal", "Code", head], ["7", "Hout - Eiken", code, value]):
+            ws.append([pad + c + pad for c in row])
+    buf = io.BytesIO()
+    wb.save(buf)
+    out = parse_workbook(buf.getvalue())
+    assert not out.errors
+    assert [r.code for r in out.rows] == [c[0] for c in cells.values()]
+    assert {(r.id, r.name) for r in out.rows} == {("7", "Hout - Eiken")}
+    by = {r.platform: r for r in out.rows}
+    assert (by["cbs"].market, by["destatis"].table, by["eurostat"].geo) == (
+        "invoer", "61231-0002", "NL")
+
+
 def test_gp_digits():
     assert fetch_prices.gp_digits("GP19-0811") == 4
     assert fetch_prices.gp_digits("gp19-233110002") == 9
